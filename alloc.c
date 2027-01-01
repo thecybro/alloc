@@ -1,4 +1,6 @@
 #include<stdint.h>
+#include<stdio.h>
+
 #include "alloc.h"
 
 /* Static heap size of 1KB = 1024 bytes */
@@ -122,6 +124,16 @@ void *my_alloc(size_t size) {
 			 */ 
 			block_t *rem = (block_t*)((unsigned char*)blk+header+size);
 
+			/* We will take the current requested size 
+			 * + size of our header, so the space
+			 * remaining after these is the size of
+			 * the remaining space
+			 */ 
+			rem->size = blk->size - size - header;
+			/* We have split the block and */
+			rem->is_free = true;
+			rem->next = blk->next;
+
 			/* The size of our current allocated (after
 			 * splitting ) block is the requested size
 			 * 
@@ -134,17 +146,6 @@ void *my_alloc(size_t size) {
 			 * we split this block
 			 */ 
 			blk->next=rem;
-
-			/* We will take the current requested size 
-			 * + size of our header, so the space
-			 * remaining after these is the size of
-			 * the remaining space
-			 */ 
-			rem->size=blk->size - size - header;
-			/* We have split the block and */
-			rem->is_free=true;
-			rem->next=blk->next;
-
 		}
 		/* We know that this block was free and the size
 		 * was also enough, so we mark this block as
@@ -173,6 +174,74 @@ void *my_alloc(size_t size) {
 	return NULL;
 }
 
-/* Will be implemented later */
-void my_free(void *ptr);
+void my_free(void *ptr) {		
+	size_t header = rounded_up(sizeof(block_t));
 
+	/* We aren't gonna continue if
+	 * user has given a null pointer
+	 */ 
+	if (ptr == NULL) return;
+
+	block_t *block = (block_t*)((unsigned char*)ptr-header);
+
+	/* We are not gonna attempt to free if 
+	 * we dont even have any blocks allocated
+	 * yet
+	 * Or if the block is already free
+	 */ 
+	if (head == NULL || block->is_free) return;
+	
+	/* Mark this block free */
+	block->is_free = true;
+
+	/* Now loop through to see if any 2 consecutive
+	 * blocks are free, if they are;
+	 * make the first free block's size include that of 
+	 * the second block and its header,
+	 * and mark the next block as the block which was
+	 * previously the next of the next block
+	 *
+	 * So now, if block 1 and 2 were both free,
+	 * block 1's size = block 2's size + its header
+	 * block 1's next = block 2's next
+	 *
+	 * This way we merged those 2 blocks ig?
+	 */ 
+	for (block_t* blk = head; blk != NULL; blk = blk->next) {
+		/* Merge only if 2 consecutive blocks are
+		 * free
+		 */
+		block_t *next = blk->next;
+		
+		if ((blk->is_free) && (next != NULL) && (next->is_free)) {
+			/* Make its size span one header and size 
+			 * of next block
+			 */ 
+			blk->size += (header + next->size);	
+
+			/* Now make the next of current block,
+			 * the next of the another block,
+			 * this way, we have now overwritten
+			 * the next block and merged it with
+			 * our current block
+			 */ 
+			blk->next = next->next;
+		}
+	}
+
+	/* We have finished freeing and merging (in ideal scenario)
+	 * so exit the function now
+	 */ 
+	return;
+}
+
+/* To inspect the heap */
+void heap_dump(void) {
+	for (block_t *b = head; b != NULL; b = b->next) {
+		printf("Block at %p, size=%zu, free=%d, next=%p\n\n",
+			(void*)b, b->size, b->is_free, (void*)b->next
+		);
+	}
+
+	return;
+}
